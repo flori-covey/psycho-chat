@@ -232,6 +232,20 @@ export default function ChatPage() {
     }
   };
 
+  const handleSkillChange = async (mode: string) => {
+    if (!currentSession) return;
+    setError("");
+
+    try {
+      const updated = await api.updateSession(currentSession.id, { skill_mode: mode });
+      setCurrentSession(updated);
+      setSessions(sessions.map((s) => (s.id === updated.id ? updated : s)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "切换 skill mode 失败");
+      throw err;
+    }
+  };
+
   if (!hydrated || loading) {
     return <main className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-300">加载中...</main>;
   }
@@ -254,7 +268,7 @@ export default function ChatPage() {
             <h1 className="text-xl font-semibold">{currentSession?.title || "请选择会话"}</h1>
             <p className="text-sm text-slate-400">支持多会话、流式响应、Skill 切换</p>
           </div>
-          <SkillSelector skills={skills} currentSession={currentSession} />
+          <SkillSelector skills={skills} currentSession={currentSession} onSkillChange={handleSkillChange} />
         </div>
         {error ? <div className="border-b border-red-900 bg-red-950/60 px-6 py-3 text-sm text-red-300">{error}</div> : null}
         <MessageList messages={messages} isStreaming={isStreaming} />

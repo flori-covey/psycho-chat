@@ -1,9 +1,11 @@
+from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models.message import Message
 from app.models.session import Session
+from app.models.skill_config import SkillConfig
 from app.schemas.session import SessionCreate, SessionUpdate
 
 
@@ -60,7 +62,22 @@ async def update_session(db: AsyncSession, session_id: str, user_id: str, payloa
     if session is None:
         return None
 
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    data = payload.model_dump(exclude_unset=True)
+
+    if "skill_mode" in data and data["skill_mode"] is not None:
+        skill_result = await db.execute(
+            select(SkillConfig).where(
+                SkillConfig.mode_name == data["skill_mode"],
+                SkillConfig.is_active.is_(True),
+            )
+        )
+        if skill_result.scalar_one_or_none() is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Skill mode '{data['skill_mode']}' not found or not enabled",
+            )
+
+    for key, value in data.items():
         setattr(session, key, value)
 
     await db.commit()
