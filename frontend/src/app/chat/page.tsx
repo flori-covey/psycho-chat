@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 
 import { api, API_BASE_URL } from "@/lib/api";
+import { detectUserEmotion, type UserEmotion } from "@/lib/emotion";
 import { ChatInput } from "@/components/chat/chat-input";
 import { ChatSidebar } from "@/components/chat/chat-sidebar";
 import { MessageList } from "@/components/chat/message-list";
 import { SkillSelector } from "@/components/chat/skill-selector";
-import { VrmViewer } from "@/components/vrm/vrm-viewer";
+import { VrmViewer, type AvatarAnimationState } from "@/components/vrm/vrm-viewer";
 import { useAuthStore } from "@/stores/auth-store";
 import { useChatStore } from "@/stores/chat-store";
 import type { Message, Session, SkillMode, VrmAsset } from "@/types";
@@ -33,6 +34,8 @@ export default function ChatPage() {
   } = useChatStore();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [animationState, setAnimationState] = useState<AvatarAnimationState>("idle");
+  const [userEmotion, setUserEmotion] = useState<UserEmotion>("relaxed");
 
   useEffect(() => {
     initializeAuth();
@@ -137,6 +140,10 @@ export default function ChatPage() {
 
     setError("");
 
+    const emotion = detectUserEmotion(content);
+    setUserEmotion(emotion);
+    setAnimationState("thinking");
+
     const userMessage: Message = {
       id: crypto.randomUUID(),
       session_id: currentSession.id,
@@ -229,6 +236,13 @@ export default function ChatPage() {
       setError(err instanceof Error ? err.message : "发送消息失败");
     } finally {
       setIsStreaming(false);
+      const emotionToAnimation: Record<UserEmotion, AvatarAnimationState> = {
+        happy: "happy",
+        sad: "sad",
+        scolding: "surprised",
+        relaxed: "idle",
+      };
+      setAnimationState(emotionToAnimation[emotion]);
     }
   };
 
@@ -277,9 +291,12 @@ export default function ChatPage() {
       <aside className="w-[360px] border-l border-slate-800 bg-slate-925 p-4">
         <VrmViewer
           asset={activeVrmAsset}
-          expression={isStreaming ? "thinking" : "neutral"}
+          animationState={animationState}
           hasAssets={vrmAssets.length > 0}
         />
+        {activeVrmAsset && (
+          <p className="mt-2 text-center text-xs text-slate-500">用户情绪：{userEmotion}</p>
+        )}
       </aside>
     </main>
   );
