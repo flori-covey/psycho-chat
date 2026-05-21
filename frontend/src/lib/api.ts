@@ -52,6 +52,8 @@ export const api = {
   createSession: (data: { title?: string; skill_mode?: string }) =>
     request<Session>("/sessions/", { method: "POST", body: JSON.stringify(data) }),
   getMessages: (sessionId: string) => request<PaginatedResponse<Message>>(`/sessions/${sessionId}/messages`),
+  updateSession: (sessionId: string, payload: { title?: string; skill_mode?: string }) =>
+    request<Session>(`/sessions/${sessionId}`, { method: "PATCH", body: JSON.stringify(payload) }),
   listSkills: () => request<SkillMode[]>("/skills/"),
   listVrmAssets: () => request<VrmAsset[]>("/vrm/assets"),
 };

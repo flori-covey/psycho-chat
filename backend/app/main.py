@@ -11,6 +11,7 @@ from app.api.router import api_router
 from app.config import settings
 from app.database import AsyncSessionLocal
 from app.models.skill_config import SkillConfig
+from app.models.vrm_asset import VrmAsset
 from app.utils.redis import RedisManager
 
 DEFAULT_SYSTEM_PROMPT = "You are a helpful AI assistant. Be clear, grounded, and useful."
@@ -50,10 +51,45 @@ async def seed_default_skills() -> None:
         await db.commit()
 
 
+async def seed_default_vrm_assets() -> None:
+    async with AsyncSessionLocal() as db:
+        existing = await db.execute(select(VrmAsset))
+        assets = {a.name: a for a in existing.scalars().all()}
+
+        # Ensure Covey exists and is the sole default
+        if "Covey" in assets:
+            covey = assets["Covey"]
+            covey.file_path = "/vrm/covey.vrm"
+            covey.is_default = True
+        else:
+            db.add(
+                VrmAsset(
+                    name="Covey",
+                    file_path="/vrm/covey.vrm",
+                    description="Default VRM avatar",
+                    expressions_json=[
+                        {"name": "neutral", "preset": "neutral"},
+                        {"name": "thinking", "preset": "surprised"},
+                        {"name": "warm", "preset": "happy"},
+                        {"name": "supportive", "preset": "relaxed"},
+                    ],
+                    is_default=True,
+                )
+            )
+
+        # Demote all other assets
+        for name, asset in assets.items():
+            if name != "Covey":
+                asset.is_default = False
+
+        await db.commit()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.redis = RedisManager()
     await seed_default_skills()
+    await seed_default_vrm_assets()
     yield
     await app.state.redis.close()
 

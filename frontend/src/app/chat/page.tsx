@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 
 import { api, API_BASE_URL } from "@/lib/api";
+import { detectUserEmotion, type UserEmotion } from "@/lib/emotion";
 import { ChatInput } from "@/components/chat/chat-input";
 import { ChatSidebar } from "@/components/chat/chat-sidebar";
 import { MessageList } from "@/components/chat/message-list";
 import { SkillSelector } from "@/components/chat/skill-selector";
-import { VrmViewer } from "@/components/vrm/vrm-viewer";
+import { VrmViewer, type AvatarAnimationState } from "@/components/vrm/vrm-viewer";
 import { useAuthStore } from "@/stores/auth-store";
 import { useChatStore } from "@/stores/chat-store";
 import type { Message, Session, SkillMode, VrmAsset } from "@/types";
@@ -33,6 +34,8 @@ export default function ChatPage() {
   } = useChatStore();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [animationState, setAnimationState] = useState<AvatarAnimationState>("idle");
+  const [userEmotion, setUserEmotion] = useState<UserEmotion>("relaxed");
 
   useEffect(() => {
     initializeAuth();
@@ -137,6 +140,10 @@ export default function ChatPage() {
 
     setError("");
 
+    const emotion = detectUserEmotion(content);
+    setUserEmotion(emotion);
+    setAnimationState("thinking");
+
     const userMessage: Message = {
       id: crypto.randomUUID(),
       session_id: currentSession.id,
@@ -229,6 +236,28 @@ export default function ChatPage() {
       setError(err instanceof Error ? err.message : "发送消息失败");
     } finally {
       setIsStreaming(false);
+      const emotionToAnimation: Record<UserEmotion, AvatarAnimationState> = {
+        blush: "blush",
+        happy: "happy",
+        sad: "sad",
+        scolding: "surprised",
+        relaxed: "idle",
+      };
+      setAnimationState(emotionToAnimation[emotion]);
+    }
+  };
+
+  const handleSkillChange = async (mode: string) => {
+    if (!currentSession) return;
+    setError("");
+
+    try {
+      const updated = await api.updateSession(currentSession.id, { skill_mode: mode });
+      setCurrentSession(updated);
+      setSessions(sessions.map((s) => (s.id === updated.id ? updated : s)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "切换 skill mode 失败");
+      throw err;
     }
   };
 
@@ -254,7 +283,7 @@ export default function ChatPage() {
             <h1 className="text-xl font-semibold">{currentSession?.title || "请选择会话"}</h1>
             <p className="text-sm text-slate-400">支持多会话、流式响应、Skill 切换</p>
           </div>
-          <SkillSelector skills={skills} currentSession={currentSession} />
+          <SkillSelector skills={skills} currentSession={currentSession} onSkillChange={handleSkillChange} />
         </div>
         {error ? <div className="border-b border-red-900 bg-red-950/60 px-6 py-3 text-sm text-red-300">{error}</div> : null}
         <MessageList messages={messages} isStreaming={isStreaming} />
@@ -263,9 +292,12 @@ export default function ChatPage() {
       <aside className="w-[360px] border-l border-slate-800 bg-slate-925 p-4">
         <VrmViewer
           asset={activeVrmAsset}
-          expression={isStreaming ? "thinking" : "neutral"}
+          animationState={animationState}
           hasAssets={vrmAssets.length > 0}
         />
+        {activeVrmAsset && (
+          <p className="mt-2 text-center text-xs text-slate-500">用户情绪：{userEmotion}</p>
+        )}
       </aside>
     </main>
   );
