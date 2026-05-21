@@ -237,6 +237,7 @@ export default function ChatPage() {
     } finally {
       setIsStreaming(false);
       const emotionToAnimation: Record<UserEmotion, AvatarAnimationState> = {
+        blush: "blush",
         happy: "happy",
         sad: "sad",
         scolding: "surprised",

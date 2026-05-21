@@ -9,7 +9,7 @@ import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from "@pixiv/three-v
 
 import type { VrmAsset } from "@/types";
 
-export type AvatarAnimationState = "idle" | "thinking" | "happy" | "sad" | "surprised";
+export type AvatarAnimationState = "idle" | "thinking" | "happy" | "sad" | "surprised" | "blush";
 
 const ANIMATION_MAP: Record<AvatarAnimationState, string> = {
   idle: "/animations/relaxed.vrma",
@@ -17,6 +17,7 @@ const ANIMATION_MAP: Record<AvatarAnimationState, string> = {
   happy: "/animations/jump.vrma",
   sad: "/animations/sad.vrma",
   surprised: "/animations/surprised.vrma",
+  blush: "/animations/blush.vrma",
 };
 
 const IDLE_ALT = "/animations/lookaround.vrma";

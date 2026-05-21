@@ -1,296 +1,504 @@
-# psycho-chat
+# Psycho Chat
 
-`psycho-chat` 是一个从 0 到 1 搭建的全栈 LLM Web 对话系统脚手架，目标是先完成 MVP，并为后续扩展 RAG、TTS、记忆系统、管理后台打好结构基础。
+## 项目简介
 
----
+Psycho Chat 是一个基于 FastAPI + Next.js 的全栈 AI 对话系统，支持多会话管理、流式回复、Skill 模式切换、VRM 虚拟角色展示和 VRMA 动画播放。
 
-## 1. 项目总体架构说明
+当前状态为可运行的 full-stack prototype / MVP，具备完整的前后端分离架构和 Docker Compose 本地部署能力。
 
-### 架构分层
+核心功能：
 
-- 前端：Next.js + TypeScript + Tailwind CSS + Zustand + three.js + VRM
-- 后端：FastAPI + SQLAlchemy Async + PostgreSQL + Redis + Celery
-- 通信：REST API + SSE 流式输出
-- 基础设施：Docker Compose
-
-### 核心能力
-
-- 多会话聊天
-- 流式响应
-- Skill/Mode 可扩展机制
-- psychoanalytic mode 独立配置
-- VRM 虚拟角色展示
-- 请求日志
-- 限流、缓存、异步任务
+- LLM 多轮对话（流式 SSE）
+- 多会话管理
+- Skill 模式切换（default / psychoanalytic）
+- VRM 3D 虚拟角色渲染
+- VRMA 情绪动画播放
+- JWT 认证
+- 请求限流与日志
+- Celery 异步任务
 
 ---
 
-## 2. 目录结构
+## 技术栈
 
-```bash
+### Frontend
+
+- Next.js 15（App Router）
+- React 19
+- TypeScript
+- Tailwind CSS
+- Zustand（状态管理）
+- three.js + @pixiv/three-vrm + @pixiv/three-vrm-animation
+- Radix UI（Dialog / Select）
+
+### Backend
+
+- FastAPI
+- SQLAlchemy（async）
+- PostgreSQL
+- Redis
+- Celery
+- JWT 认证（python-jose）
+- OpenAI-compatible LLM API（httpx 流式调用）
+- Pydantic v2 + pydantic-settings
+- Alembic（数据库迁移）
+
+### Infrastructure
+
+- Docker + Docker Compose
+- PostgreSQL 16 容器
+- Redis 7 容器
+- Backend 服务容器
+- Frontend 服务容器
+- Celery Worker 容器
+
+---
+
+## 项目架构
+
+整体采用前后端分离架构：
+
+- **Frontend**：负责页面渲染、聊天 UI、状态管理、VRM 3D 角色渲染和动画播放
+- **Backend**：负责用户认证、会话管理、消息存储、LLM API 调用、Skill 配置管理
+- **PostgreSQL**：持久化用户、会话、消息、Skill 配置、VRM 资源等数据
+- **Redis**：请求限流缓存 + Celery 消息队列
+- **Celery Worker**：异步任务处理
+- **LLM API**：通过 OpenAI-compatible 接口调用大语言模型
+
+```mermaid
+flowchart LR
+  User[User Browser] --> Frontend[Next.js Frontend :3000]
+  Frontend --> Backend[FastAPI Backend :8000]
+  Backend --> DB[(PostgreSQL :5432)]
+  Backend --> Redis[(Redis :6379)]
+  Backend --> LLM[OpenAI-compatible LLM API]
+  Worker[Celery Worker] --> Redis
+  Worker --> DB
+```
+
+---
+
+## 目录结构
+
+```text
 psycho-chat/
 ├── backend/
 │   ├── app/
-│   │   ├── api/
-│   │   ├── middleware/
-│   │   ├── models/
-│   │   ├── schemas/
-│   │   ├── services/
-│   │   ├── skills/
-│   │   ├── tasks/
-│   │   ├── utils/
-│   │   ├── config.py
-│   │   ├── database.py
-│   │   └── main.py
-│   ├── alembic/
-│   ├── tests/
+│   │   ├── api/              # API 路由层
+│   │   │   ├── router.py     # 汇总所有 v1 路由
+│   │   │   └── v1/           # 各模块路由
+│   │   ├── middleware/       # 中间件（限流、请求日志）
+│   │   ├── models/           # SQLAlchemy ORM 模型
+│   │   ├── schemas/          # Pydantic 请求/响应模型
+│   │   ├── services/         # 业务逻辑层
+│   │   ├── skills/           # Skill 注册机制
+│   │   ├── tasks/            # Celery 异步任务
+│   │   ├── utils/            # 工具（Redis、安全）
+│   │   ├── config.py         # 配置（pydantic-settings）
+│   │   ├── database.py       # 数据库连接
+│   │   ├── dependencies.py   # FastAPI 依赖注入
+│   │   └── main.py           # 应用入口
+│   ├── alembic/              # 数据库迁移
+│   ├── tests/                # 后端测试
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   └── alembic.ini
 ├── frontend/
 │   ├── src/
-│   │   ├── app/
-│   │   ├── components/
-│   │   ├── hooks/
-│   │   ├── lib/
-│   │   ├── stores/
-│   │   └── types/
-│   ├── public/models/
+│   │   ├── app/              # Next.js App Router 页面
+│   │   ├── components/       # UI 组件
+│   │   │   ├── chat/         # 聊天相关组件
+│   │   │   ├── ui/           # 通用 UI 组件
+│   │   │   └── vrm/          # VRM 渲染组件
+│   │   ├── hooks/            # React hooks
+│   │   ├── lib/              # 工具函数（API、情绪检测）
+│   │   ├── stores/           # Zustand 状态管理
+│   │   └── types/            # TypeScript 类型定义
+│   ├── public/
+│   │   ├── vrm/              # VRM 模型文件
+│   │   └── animations/       # VRMA 动画文件
 │   ├── Dockerfile
 │   ├── package.json
-│   └── tailwind.config.ts
+│   └── next.config.ts
 ├── docker-compose.yml
-└── .env.example
+├── .env.example
+├── .gitignore
+└── README.md
 ```
 
 ---
 
-## 3. 核心模块说明
+## 后端架构说明
 
-### 后端模块
+### app/main.py
 
-- auth：注册、登录、JWT 鉴权
-- sessions：多会话管理
-- messages：消息分页查询
-- chat：SSE 流式对话
-- skills：模式配置中心
-- prompts：提示词模板管理
-- vrm：VRM 资源管理
-- admin：日志、任务、系统统计
-- tasks：Celery 异步任务
+FastAPI 应用入口：
+- 注册 CORS、限流、请求日志中间件
+- 挂载 API router（`/api/v1` 前缀）
+- 启动时通过 lifespan 自动初始化默认 Skill 配置和 VRM 资源
 
-### 前端模块
+### app/api/
 
-- 登录页 / 注册页
-- Chat 主界面
-- 多会话侧栏
-- 消息列表
-- 输入框
-- Skill 选择器
-- VRM 渲染组件
+HTTP API 路由层，`app/api/router.py` 汇总所有 v1 路由模块：
 
----
+| 模块            | 前缀         | 说明              |
+|----------------|-------------|-------------------|
+| auth           | /auth       | 注册、登录、JWT 认证 |
+| sessions       | /sessions   | 会话 CRUD          |
+| messages       | /sessions   | 消息分页查询        |
+| chat           | /chat       | LLM 对话（含 SSE 流式） |
+| skills         | /skills     | Skill 配置管理      |
+| prompts        | /prompts    | Prompt 模板管理     |
+| vrm            | /vrm        | VRM 资源管理        |
+| models_config  | /models     | 模型配置            |
+| admin          | /admin      | 管理接口（统计、日志、任务） |
 
-## 4. 数据库模型设计
+### app/services/
 
-已实现以下表与 ORM：
+业务逻辑层：
+- `auth_service.py`：用户注册、密码验证、JWT 生成
+- `chat_service.py`：对话历史拼接、LLM 流式调用、消息保存、请求日志
+- `session_service.py`：会话 CRUD、skill_mode 校验
 
-- users
-- sessions
-- messages
-- prompt_templates
-- skill_configs
-- llm_request_logs
-- vrm_assets
-- job_tasks
+### app/models/
 
-对应实现位于：
+SQLAlchemy 数据模型：
+- `user.py`：用户表
+- `session.py`：会话表（含 skill_mode、model_config_json）
+- `message.py`：消息表
+- `skill_config.py`：Skill 配置表（mode_name、system_prompt）
+- `vrm_asset.py`：VRM 资源表
+- `prompt_template.py`：Prompt 模板表
+- `llm_request_log.py`：LLM 请求日志表
+- `job_task.py`：异步任务表
 
-- `backend/app/models/user.py`
-- `backend/app/models/session.py`
-- `backend/app/models/message.py`
-- `backend/app/models/prompt_template.py`
-- `backend/app/models/skill_config.py`
-- `backend/app/models/llm_request_log.py`
-- `backend/app/models/vrm_asset.py`
-- `backend/app/models/job_task.py`
+### app/schemas/
 
----
+Pydantic 请求和响应模型，对应各模块的 Create / Update / Response schema。
 
-## 5. API 设计
+### app/middleware/
 
-### Auth
-- `POST /api/v1/auth/register`
-- `POST /api/v1/auth/login`
-- `GET /api/v1/auth/me`
+- `rate_limit.py`：基于 Redis 的请求限流
+- `request_log.py`：请求日志记录
 
-### Sessions
-- `GET /api/v1/sessions/`
-- `POST /api/v1/sessions/`
-- `GET /api/v1/sessions/{session_id}`
-- `PATCH /api/v1/sessions/{session_id}`
-- `DELETE /api/v1/sessions/{session_id}`
+### app/tasks/
 
-### Messages
-- `GET /api/v1/sessions/{session_id}/messages`
-
-### Chat
-- `POST /api/v1/chat/{session_id}/chat`
-- `POST /api/v1/chat/{session_id}/chat/stream`
-
-### Skills
-- `GET /api/v1/skills/`
-- `GET /api/v1/skills/{mode_name}`
-- `POST /api/v1/skills/`
-- `PATCH /api/v1/skills/{mode_name}`
-
-### Prompt Templates
-- `GET /api/v1/prompts/`
-- `POST /api/v1/prompts/`
-- `PATCH /api/v1/prompts/{template_id}`
-- `DELETE /api/v1/prompts/{template_id}`
-
-### Models
-- `GET /api/v1/models/`
-- `PUT /api/v1/models/`
-
-### VRM
-- `GET /api/v1/vrm/assets`
-- `GET /api/v1/vrm/assets/{asset_id}`
-- `GET /api/v1/vrm/expression-map`
-- `POST /api/v1/vrm/assets`
-
-### Admin
-- `GET /api/v1/admin/stats`
-- `GET /api/v1/admin/logs`
-- `GET /api/v1/admin/tasks`
+- `celery_app.py`：Celery 应用配置
+- `jobs.py`：异步任务定义
 
 ---
 
-## 6. 前端关键页面与组件设计
+## 前端架构说明
 
-### 页面
-- `/`：Landing
-- `/login`：登录
-- `/register`：注册
+### src/app/
+
+Next.js App Router 页面：
+- `/`：Landing 页面
+- `/login`：登录页
+- `/register`：注册页
 - `/chat`：主聊天界面
 
-### 组件
-- `ChatSidebar`：会话列表
-- `MessageList`：消息渲染
-- `ChatInput`：输入与发送
-- `SkillSelector`：技能模式选择
-- `VrmViewer`：VRM 模型渲染与表情切换
+### src/components/
+
+| 目录/文件         | 说明                          |
+|------------------|-------------------------------|
+| chat/chat-sidebar.tsx | 会话列表侧栏              |
+| chat/message-list.tsx | 消息渲染                  |
+| chat/chat-input.tsx   | 输入框与发送              |
+| chat/skill-selector.tsx | Skill 模式切换下拉框    |
+| vrm/vrm-viewer.tsx    | VRM 角色渲染 + VRMA 动画播放 |
+| ui/                   | 通用 UI 组件（Button、Card） |
+
+### src/stores/
+
+Zustand 状态管理：
+- `auth-store.ts`：认证状态（token、用户信息、登录/登出）
+- `chat-store.ts`：聊天状态（sessions、messages、skills、VRM assets、streaming）
+
+### src/lib/
+
+- `api.ts`：后端 API 请求封装
+- `emotion.ts`：用户情绪检测（关键词规则）
+- `utils.ts`：通用工具函数
+
+### frontend/public/
+
+静态资源，Next.js 自动作为根路径提供：
+- `vrm/`：VRM 模型文件（covey.vrm）
+- `animations/`：VRMA 动画文件
 
 ---
 
-## 7. 后端关键代码骨架
+## Docker Compose 服务说明
 
-关键入口：
+| Service  | 作用                        | 默认端口 |
+|----------|----------------------------|----------|
+| frontend | Next.js 前端服务            | 3000     |
+| backend  | FastAPI 后端服务            | 8000     |
+| postgres | PostgreSQL 数据库           | 5432     |
+| redis    | Redis 缓存 / Celery broker  | 6379     |
+| worker   | Celery Worker              | 无外部端口 |
 
-- `backend/app/main.py`
-- `backend/app/api/router.py`
-- `backend/app/api/v1/chat.py`
-- `backend/app/services/chat_service.py`
-
-其中：
-- chat 接口支持 SSE
-- service 层负责 LLM 消息拼接、流式处理、日志写入
-- startup 阶段自动注入 default / psychoanalytic skill
-
----
-
-## 8. Skill 模式设计
-
-### 设计原则
-
-- 不在主聊天逻辑硬编码“精神分析模式”
-- Skill 通过 `skill_configs` 表管理
-- session 持有 `skill_mode`
-- 聊天请求根据 `session.skill_mode` 动态加载 system prompt
-
-### 已支持模式
-
-- `default`
-- `psychoanalytic`
-
-### psychoanalytic mode 设计要求落实
-
-- 强调探索、澄清、反映、联想、模式识别
-- 避免医疗诊断
-- 避免绝对化结论
-- 高风险内容切回安全支持性回应
-- 语气温和、克制、非权威
+依赖关系：
+- backend 依赖 postgres 和 redis
+- worker 依赖 redis，使用与 backend 相同的镜像
+- frontend 通过 `NEXT_PUBLIC_API_BASE_URL` 环境变量访问 backend API
+- postgres 数据使用 Docker volume `postgres_data` 持久化
 
 ---
 
-## 9. Docker Compose
+## 环境变量配置
 
-### 启动服务
+### 复制环境变量文件
 
-```bash
-docker compose up --build
-```
-
-服务包括：
-
-- postgres
-- redis
-- backend
-- worker
-- frontend
-
----
-
-## 10. README / 启动步骤
-
-### 1）复制环境变量
-
-```bash
+```powershell
 cp .env.example .env
 ```
 
-### 2）启动容器
+### 主要环境变量
 
-```bash
+| 变量名 | 作用 | 示例 / 说明 |
+|--------|------|-------------|
+| DATABASE_URL | PostgreSQL 异步连接地址 | postgresql+asyncpg://postgres:postgres@postgres:5432/psycho_chat |
+| DATABASE_SYNC_URL | PostgreSQL 同步连接地址（Alembic） | postgresql://postgres:postgres@postgres:5432/psycho_chat |
+| REDIS_URL | Redis 连接地址 | redis://redis:6379/0 |
+| SECRET_KEY | JWT 签名密钥 | 生产环境必须替换为随机长字符串 |
+| JWT_ALGORITHM | JWT 算法 | HS256 |
+| JWT_EXPIRATION_MINUTES | Token 过期时间 | 30 |
+| LLM_API_KEY | LLM API Key | 不要提交到 Git |
+| LLM_API_BASE_URL | LLM API 地址 | OpenAI-compatible endpoint |
+| LLM_MODEL_NAME | 使用的模型名称 | gpt-4 / Qwen/Qwen3-32B 等 |
+| LLM_MAX_TOKENS | 最大生成 token 数 | 2048 |
+| LLM_TEMPERATURE | 生成温度 | 0.7 |
+| LLM_REQUEST_TIMEOUT | LLM 请求超时（秒） | 60 |
+| RATE_LIMIT_REQUESTS | 限流窗口内最大请求数 | 60 |
+| RATE_LIMIT_WINDOW | 限流窗口时长（秒） | 60 |
+| CELERY_BROKER_URL | Celery broker 地址 | redis://redis:6379/1 |
+| CELERY_RESULT_BACKEND | Celery result backend | redis://redis:6379/2 |
+
+注意事项：
+- `.env` 不要提交到 Git
+- `SECRET_KEY` 不要使用默认值部署生产环境
+- `LLM_API_KEY` 不要公开
+- Docker Compose 内部服务名是 `postgres`、`redis`，不是 `localhost`
+
+---
+
+## 快速启动
+
+### 1. 准备环境变量
+
+```powershell
+cp .env.example .env
+# 编辑 .env，填入 LLM_API_KEY 和其他配置
+```
+
+### 2. 启动全部服务
+
+```powershell
 docker compose up --build
 ```
 
-### 3）后端地址
+### 3. 后台启动
 
-- http://localhost:8000
-- Swagger: http://localhost:8000/docs
-
-### 4）前端地址
-
-- http://localhost:3000
-
-### 5）数据库迁移
-
-进入 backend 容器后执行：
-
-```bash
-alembic upgrade head
+```powershell
+docker compose up --build -d
 ```
 
-### 6）运行测试
+### 4. 数据库迁移
 
-```bash
-cd backend
-pytest
+```powershell
+docker compose exec backend alembic upgrade head
 ```
 
+### 5. 访问地址
 
-## 当前脚手架说明
+- Frontend: http://localhost:3000
+- Backend API: http://localhost:8000
+- API Docs (Swagger): http://localhost:8000/docs
 
-这个版本已经具备：
+---
 
-- 完整目录结构
-- 核心 ORM 与 API 骨架
-- SSE 聊天流式接口
-- Skill 模式机制
-- VRM Viewer 组件骨架
-- Docker Compose 开发环境
-- 基础测试
+## 常用开发命令
 
-它已经可以作为直接继续开发的 MVP 脚手架使用。
+### 查看容器状态
+
+```powershell
+docker compose ps
+```
+
+### 查看日志
+
+```powershell
+docker compose logs -f backend
+docker compose logs -f frontend
+```
+
+### 停止服务
+
+```powershell
+docker compose down
+```
+
+### 重启单个服务
+
+```powershell
+docker compose restart frontend
+docker compose restart backend
+```
+
+### 重新构建单个服务
+
+```powershell
+docker compose up --build -d frontend
+docker compose up --build -d backend
+```
+
+### 查看 Git 状态
+
+```powershell
+git status
+```
+
+---
+
+## Skill 模式说明
+
+项目支持通过 Skill 配置切换不同的聊天模式。每个 session 持有 `skill_mode` 字段，聊天时根据该字段动态加载对应的 system prompt。
+
+当前已支持的模式：
+
+| 模式 | 说明 |
+|------|------|
+| default | 标准 AI 助手模式 |
+| psychoanalytic | 心理动力学风格对话模式，强调探索、反思、联想、模式识别 |
+
+Skill 配置存储在 `skill_configs` 数据库表中，后端启动时自动初始化默认配置。前端通过 SkillSelector 组件切换当前会话的模式。
+
+注意：psychoanalytic 模式不是医疗诊断工具，仅为探索性对话风格。高风险内容会触发安全回应。
+
+---
+
+## VRM / VRMA 功能简述
+
+项目支持在聊天页面右侧展示 VRM 3D 虚拟角色，并根据聊天状态播放 VRMA 动画。
+
+- VRM 渲染逻辑：`frontend/src/components/vrm/vrm-viewer.tsx`
+- 基础模型：`frontend/public/vrm/covey.vrm`
+- 动画资源：`frontend/public/animations/`
+
+动画状态：
+- idle：空闲轮播（relaxed + lookaround）
+- thinking：等待 AI 回复时播放
+- blush / happy / sad / surprised：根据用户输入情绪切换
+
+情绪检测使用前端关键词规则（`frontend/src/lib/emotion.ts`），不依赖后端 LLM。
+
+---
+
+## API 分类
+
+| 分类 | 路径前缀 | 说明 |
+|------|----------|------|
+| auth | /api/v1/auth | 注册、登录、获取当前用户 |
+| sessions | /api/v1/sessions | 会话 CRUD |
+| messages | /api/v1/sessions/{id}/messages | 消息分页查询 |
+| chat | /api/v1/chat/{id}/chat | LLM 对话（普通 + SSE 流式） |
+| skills | /api/v1/skills | Skill 配置管理 |
+| prompts | /api/v1/prompts | Prompt 模板管理 |
+| vrm | /api/v1/vrm | VRM 资源管理 |
+| models | /api/v1/models | 模型配置 |
+| admin | /api/v1/admin | 管理接口（统计、日志、任务） |
+
+---
+
+## Git 注意事项
+
+以下文件/目录不应提交到 Git：
+
+```text
+frontend/.next/
+frontend/node_modules/
+node_modules/
+.env
+.env.local
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+```
+
+如果 `frontend/.next` 已被 Git 跟踪，执行：
+
+```powershell
+git rm -r --cached frontend/.next
+```
+
+提交前建议检查：
+
+```powershell
+git status
+```
+
+确保没有构建产物、缓存文件或 `.env` 进入暂存区。
+
+---
+
+## Troubleshooting
+
+### 前端改动没生效
+
+```powershell
+docker compose restart frontend
+```
+
+浏览器 Ctrl + F5 强制刷新。
+
+### 后端改动没生效
+
+```powershell
+docker compose restart backend
+```
+
+或重新构建：
+
+```powershell
+docker compose up --build -d backend
+```
+
+### 数据库表不存在 / migration 问题
+
+```powershell
+docker compose exec backend alembic upgrade head
+```
+
+### 端口冲突
+
+检查以下端口是否被占用：3000、8000、5432、6379。
+
+### 环境变量不生效
+
+- 确认已复制 `.env`
+- Docker 服务可能需要重启
+- 容器内使用服务名 `postgres` / `redis`，不是 `localhost`
+
+### 静态资源 404
+
+检查文件是否在 `frontend/public/` 下，注意 Docker/Linux 环境区分大小写。
+
+---
+
+## Roadmap
+
+以下为规划中的功能，尚未实现：
+
+- RAG（检索增强生成）
+- 长期记忆系统
+- TTS / 语音交互
+- 更精细的情绪识别（LLM 分类替代关键词规则）
+- 更多 VRM / VRMA 动画资源
+- 管理后台 UI
+- 完整测试覆盖
+- 云服务器部署
+
