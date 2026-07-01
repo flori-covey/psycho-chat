@@ -41,13 +41,18 @@ def build_llm_messages(system_prompt: str, history: list[Message], user_message:
 async def stream_chat_completion(
     messages: list[dict[str, str]],
     model_config: dict[str, Any],
+    api_base_url: str | None = None,
+    api_key: str | None = None,
 ) -> AsyncGenerator[str, None]:
     model_name = model_config.get("model_name", settings.LLM_MODEL_NAME)
     max_tokens = model_config.get("max_tokens", settings.LLM_MAX_TOKENS)
     temperature = model_config.get("temperature", settings.LLM_TEMPERATURE)
 
+    base_url = api_base_url or settings.LLM_API_BASE_URL
+    auth_key = api_key or settings.LLM_API_KEY
+
     headers = {
-        "Authorization": f"Bearer {settings.LLM_API_KEY}",
+        "Authorization": f"Bearer {auth_key}",
         "Content-Type": "application/json",
     }
     payload = {
@@ -61,7 +66,7 @@ async def stream_chat_completion(
     async with httpx.AsyncClient(timeout=settings.LLM_REQUEST_TIMEOUT) as client:
         async with client.stream(
             "POST",
-            f"{settings.LLM_API_BASE_URL}/chat/completions",
+            f"{base_url}/chat/completions",
             headers=headers,
             json=payload,
         ) as response:

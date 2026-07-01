@@ -13,6 +13,7 @@ from app.dependencies import get_current_user
 from app.models.session import Session
 from app.models.skill_config import SkillConfig
 from app.models.user import User
+from app.models.user_llm_config import UserLLMConfig
 from app.schemas.message import ChatRequest, MessageResponse
 from app.services.chat_service import (
     build_llm_messages,
@@ -43,6 +44,14 @@ async def _get_session_and_skill(db: AsyncSession, session_id: str, user_id: str
     return session, skill
 
 
+async def _get_user_llm_overrides(db: AsyncSession, user_id) -> tuple[str | None, str | None]:
+    result = await db.execute(select(UserLLMConfig).where(UserLLMConfig.user_id == user_id))
+    config = result.scalar_one_or_none()
+    if config and config.api_key:
+        return config.api_base_url, config.api_key
+    return None, None
+
+
 @router.post("/{session_id}/chat", response_model=MessageResponse)
 async def chat_once(
     session_id: str,
@@ -54,6 +63,7 @@ async def chat_once(
     user_message = await save_message(db, session.id, "user", payload.content)
     history = await get_conversation_history(db, session.id)
     llm_messages = build_llm_messages(skill.system_prompt, history[:-1], payload.content)
+    user_base_url, user_api_key = await _get_user_llm_overrides(db, current_user.id)
 
     started_at = time.perf_counter()
     chunks = []
@@ -61,10 +71,13 @@ async def chat_once(
     error_message = None
 
     try:
-        async for chunk in stream_chat_completion(llm_messages, session.model_config_json or {}):
+        async for chunk in stream_chat_completion(
+            llm_messages, session.model_config_json or {},
+            api_base_url=user_base_url, api_key=user_api_key,
+        ):
             chunks.append(chunk)
         assistant_text = "".join(chunks).strip()
-        assistant_message = await save_message(db, session.id, "assistant", assistant_text)
+        assistant_message = await save_message(db, session.id, "assistant",  assistant_text)
     except Exception as exc:
         status_value = "failed"
         error_message = str(exc)
@@ -97,6 +110,7 @@ async def chat_stream(
     await save_message(db, session.id, "user", payload.content)
     history = await get_conversation_history(db, session.id)
     llm_messages = build_llm_messages(skill.system_prompt, history[:-1], payload.content)
+    user_base_url, user_api_key = await _get_user_llm_overrides(db, current_user.id)
 
     async def event_generator() -> AsyncGenerator[str, None]:
         started_at = time.perf_counter()
@@ -105,7 +119,10 @@ async def chat_stream(
         error_message = None
 
         try:
-            async for chunk in stream_chat_completion(llm_messages, session.model_config_json or {}):
+            async for chunk in stream_chat_completion(
+                llm_messages, session.model_config_json or {},
+                api_base_url=user_base_url, api_key=user_api_key,
+            ):
                 collected_chunks.append(chunk)
                 yield f"data: {json.dumps({'chunk': chunk, 'done': False}, ensure_ascii=False)}\n\n"
 

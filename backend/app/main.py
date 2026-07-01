@@ -82,6 +82,18 @@ async def seed_default_vrm_assets() -> None:
             if name != "Covey":
                 asset.is_default = False
 
+        # Ensure Sample exists
+        if "Sample" not in assets:
+            db.add(
+                VrmAsset(
+                    name="Sample",
+                    file_path="/vrm/sample.vrm",
+                    description="Sample VRM avatar",
+                    expressions_json=[],
+                    is_default=False,
+                )
+            )
+
         await db.commit()
 
 

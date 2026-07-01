@@ -48,3 +48,20 @@ export type VrmAsset = {
   is_default: boolean;
   created_at: string;
 };
+
+export type LLMConfig = {
+  api_base_url: string | null;
+  model_name: string | null;
+  max_tokens: number | null;
+  temperature: number | null;
+  has_api_key: boolean;
+  uses_default: boolean;
+};
+
+export type LLMConfigUpdate = {
+  api_base_url?: string;
+  api_key?: string;
+  model_name?: string;
+  max_tokens?: number;
+  temperature?: number;
+};

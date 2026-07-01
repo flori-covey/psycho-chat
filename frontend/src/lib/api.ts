@@ -1,5 +1,5 @@
 import { useAuthStore } from "@/stores/auth-store";
-import type { Message, Session, SkillMode, User, VrmAsset } from "@/types";
+import type { LLMConfig, LLMConfigUpdate, Message, Session, SkillMode, User, VrmAsset } from "@/types";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
@@ -56,6 +56,10 @@ export const api = {
     request<Session>(`/sessions/${sessionId}`, { method: "PATCH", body: JSON.stringify(payload) }),
   listSkills: () => request<SkillMode[]>("/skills/"),
   listVrmAssets: () => request<VrmAsset[]>("/vrm/assets"),
+  getLLMConfig: () => request<LLMConfig>("/models/me"),
+  updateLLMConfig: (data: LLMConfigUpdate) =>
+    request<LLMConfig>("/models/me", { method: "PUT", body: JSON.stringify(data) }),
+  resetLLMConfig: () => request<void>("/models/me", { method: "DELETE" }),
 };
 
 export { API_BASE_URL };

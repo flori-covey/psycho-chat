@@ -105,6 +105,21 @@ export function VrmViewer({
     return () => {
       disposedRef.current = true;
       if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+
+      // Dispose VRM resources
+      if (vrmRef.current) {
+        vrmRef.current.scene.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            obj.geometry?.dispose();
+            if (Array.isArray(obj.material)) {
+              obj.material.forEach((mat) => mat.dispose());
+            } else {
+              obj.material?.dispose();
+            }
+          }
+        });
+      }
+
       vrmRef.current = null;
       mixerRef.current = null;
       currentActionRef.current = null;

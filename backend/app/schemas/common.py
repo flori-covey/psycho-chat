@@ -83,6 +83,23 @@ class JobTaskResponse(BaseModel):
     completed_at: datetime | None = None
 
 
+class UserLLMConfigResponse(BaseModel):
+    api_base_url: str | None = None
+    model_name: str | None = None
+    max_tokens: int | None = None
+    temperature: float | None = None
+    has_api_key: bool = False
+    uses_default: bool = True
+
+
+class UserLLMConfigUpdate(BaseModel):
+    api_base_url: str | None = None
+    api_key: str | None = None
+    model_name: str | None = None
+    max_tokens: int | None = None
+    temperature: float | None = None
+
+
 class PaginatedResponse(BaseModel, Generic[T]):
     items: list[T]
     total: int

@@ -8,13 +8,15 @@ import { ChatInput } from "@/components/chat/chat-input";
 import { ChatSidebar } from "@/components/chat/chat-sidebar";
 import { MessageList } from "@/components/chat/message-list";
 import { SkillSelector } from "@/components/chat/skill-selector";
+import { LLMSettingsPanel } from "@/components/settings/llm-settings-panel";
 import { VrmViewer, type AvatarAnimationState } from "@/components/vrm/vrm-viewer";
+import { VrmSelector } from "@/components/vrm/vrm-selector";
 import { useAuthStore } from "@/stores/auth-store";
 import { useChatStore } from "@/stores/chat-store";
 import type { Message, Session, SkillMode, VrmAsset } from "@/types";
 
 export default function ChatPage() {
-  const { token, hydrated, initializeAuth, logout } = useAuthStore();
+  const { token, hydrated, initializeAuth, logout, user } = useAuthStore();
   const {
     sessions,
     currentSession,
@@ -36,6 +38,7 @@ export default function ChatPage() {
   const [error, setError] = useState("");
   const [animationState, setAnimationState] = useState<AvatarAnimationState>("idle");
   const [userEmotion, setUserEmotion] = useState<UserEmotion>("relaxed");
+  const [showSettings, setShowSettings] = useState(false);
 
   useEffect(() => {
     initializeAuth();
@@ -75,7 +78,19 @@ export default function ChatPage() {
         setSessions(sessionItems);
         setSkills(skillItems);
         setVrmAssets(vrmItems);
-        setActiveVrmAsset(vrmItems.find((item) => item.is_default) || vrmItems[0] || null);
+
+        // Load per-user VRM selection from localStorage
+        let selectedAsset: VrmAsset | null = null;
+        if (typeof window !== "undefined" && user?.id) {
+          const savedId = localStorage.getItem(`selected-vrm-asset-id:${user.id}`);
+          if (savedId) {
+            selectedAsset = vrmItems.find((item) => item.id === savedId) || null;
+          }
+        }
+        if (!selectedAsset) {
+          selectedAsset = vrmItems.find((item) => item.is_default) || vrmItems[0] || null;
+        }
+        setActiveVrmAsset(selectedAsset);
 
         if (sessionItems[0]) {
           setCurrentSession(sessionItems[0]);
@@ -101,6 +116,7 @@ export default function ChatPage() {
   }, [
     hydrated,
     token,
+    user,
     logout,
     setActiveVrmAsset,
     setCurrentSession,
@@ -261,6 +277,13 @@ export default function ChatPage() {
     }
   };
 
+  const handleVrmSelect = (asset: VrmAsset) => {
+    setActiveVrmAsset(asset);
+    if (typeof window !== "undefined" && user?.id) {
+      localStorage.setItem(`selected-vrm-asset-id:${user.id}`, asset.id);
+    }
+  };
+
   if (!hydrated || loading) {
     return <main className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-300">加载中...</main>;
   }
@@ -289,15 +312,25 @@ export default function ChatPage() {
         <MessageList messages={messages} isStreaming={isStreaming} />
         <ChatInput onSend={handleSend} disabled={!currentSession || isStreaming} />
       </section>
-      <aside className="w-[360px] border-l border-slate-800 bg-slate-925 p-4">
+      <aside className="flex w-[360px] flex-col gap-4 border-l border-slate-800 bg-slate-925 p-4">
+        <VrmSelector assets={vrmAssets} activeAsset={activeVrmAsset} onSelect={handleVrmSelect} />
         <VrmViewer
           asset={activeVrmAsset}
           animationState={animationState}
           hasAssets={vrmAssets.length > 0}
         />
         {activeVrmAsset && (
-          <p className="mt-2 text-center text-xs text-slate-500">用户情绪：{userEmotion}</p>
+          <p className="text-center text-xs text-slate-500">用户情绪：{userEmotion}</p>
         )}
+        <div className="border-t border-slate-800 pt-4">
+          <button
+            onClick={() => setShowSettings(!showSettings)}
+            className="mb-3 w-full rounded bg-slate-800 px-3 py-2 text-sm text-slate-300 hover:bg-slate-700"
+          >
+            {showSettings ? "隐藏" : "显示"} LLM 设置
+          </button>
+          {showSettings && <LLMSettingsPanel />}
+        </div>
       </aside>
     </main>
   );
